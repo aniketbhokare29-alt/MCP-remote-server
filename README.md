@@ -1,8 +1,8 @@
-# Expense Tracker MCP Server
+# Expense Tracker MCP Server: https://electric-chocolate-salamander.fastmcp.app/mcp
 
 A FastMCP server for adding expenses, listing them by date range, and summarizing spending by category.
 
-## Deploy to FastMCP Cloud
+## Deploy to FastMCP Cloud 
 
 1. Push this repository to GitHub.
 2. In FastMCP Cloud, create a project from the repository.
