@@ -1,45 +1,38 @@
 from fastmcp import FastMCP
 import os
-import aiosqlite  # Changed: sqlite3 → aiosqlite
+import sqlite3
 import tempfile
-# Use temporary directory which should be writable
-TEMP_DIR = tempfile.gettempdir()
-DB_PATH = os.path.join(TEMP_DIR, "expenses.db")
-CATEGORIES_PATH = os.path.join(os.path.dirname(__file__), "categories.json")
+from pathlib import Path
 
-print(f"Database path: {DB_PATH}")
+import aiosqlite
+
+# Set EXPENSES_DB_PATH to a persistent mounted volume in production. FastMCP
+# Cloud's local filesystem should be treated as ephemeral between deployments.
+DB_PATH = Path(os.environ.get("EXPENSES_DB_PATH", str(Path(tempfile.gettempdir()) / "expenses.db")))
+CATEGORIES_PATH = Path(__file__).with_name("categories.json")
 
 mcp = FastMCP("ExpenseTracker")
 
-def init_db():  # Keep as sync for initialization
-    try:
-        # Use synchronous sqlite3 just for initialization
-        import sqlite3
-        with sqlite3.connect(DB_PATH) as c:
-            c.execute("PRAGMA journal_mode=WAL")
-            c.execute("""
-                CREATE TABLE IF NOT EXISTS expenses(
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    date TEXT NOT NULL,
-                    amount REAL NOT NULL,
-                    category TEXT NOT NULL,
-                    subcategory TEXT DEFAULT '',
-                    note TEXT DEFAULT ''
-                )
-            """)
-            # Test write access
-            c.execute("INSERT OR IGNORE INTO expenses(date, amount, category) VALUES ('2000-01-01', 0, 'test')")
-            c.execute("DELETE FROM expenses WHERE category = 'test'")
-            print("Database initialized successfully with write access")
-    except Exception as e:
-        print(f"Database initialization error: {e}")
-        raise
+def init_db() -> None:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(DB_PATH) as connection:
+        connection.execute("PRAGMA journal_mode=WAL")
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS expenses(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                amount REAL NOT NULL,
+                category TEXT NOT NULL,
+                subcategory TEXT DEFAULT '',
+                note TEXT DEFAULT ''
+            )
+        """)
 
 # Initialize database synchronously at module load
 init_db()
 
 @mcp.tool()
-async def add_expense(date, amount, category, subcategory="", note=""):  # Changed: added async
+async def add_expense(date: str, amount: float, category: str, subcategory: str = "", note: str = ""):
     '''Add a new expense entry to the database.'''
     try:
         async with aiosqlite.connect(DB_PATH) as c:  # Changed: added async
@@ -56,7 +49,7 @@ async def add_expense(date, amount, category, subcategory="", note=""):  # Chang
         return {"status": "error", "message": f"Database error: {str(e)}"}
     
 @mcp.tool()
-async def list_expenses(start_date, end_date):  # Changed: added async
+async def list_expenses(start_date: str, end_date: str):
     '''List expense entries within an inclusive date range.'''
     try:
         async with aiosqlite.connect(DB_PATH) as c:  # Changed: added async
@@ -75,7 +68,7 @@ async def list_expenses(start_date, end_date):  # Changed: added async
         return {"status": "error", "message": f"Error listing expenses: {str(e)}"}
 
 @mcp.tool()
-async def summarize(start_date, end_date, category=None):  # Changed: added async
+async def summarize(start_date: str, end_date: str, category: str | None = None):
     '''Summarize expenses by category within an inclusive date range.'''
     try:
         async with aiosqlite.connect(DB_PATH) as c:  # Changed: added async
@@ -118,7 +111,7 @@ def categories():
         }
         
         try:
-            with open(CATEGORIES_PATH, "r", encoding="utf-8") as f:
+            with CATEGORIES_PATH.open("r", encoding="utf-8") as f:
                 return f.read()
         except FileNotFoundError:
             import json
@@ -127,6 +120,10 @@ def categories():
         return f'{{"error": "Could not load categories: {str(e)}"}}'
 
 # Start the server
+def main() -> None:
+    """Run locally over HTTP (FastMCP Cloud loads the exported ``mcp`` object)."""
+    mcp.run(transport="http", host="0.0.0.0", port=int(os.environ.get("PORT", "8000")))
+
+
 if __name__ == "__main__":
-    mcp.run(transport="http", host="0.0.0.0", port=8000)
-    # mcp.run()
+    main()

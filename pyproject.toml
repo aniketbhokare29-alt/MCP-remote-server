@@ -1,7 +1,7 @@
 [project]
 name = "test-remote-server"
 version = "0.1.0"
-description = "Add your description here"
+description = "MCP server for recording and summarizing expenses"
 readme = "README.md"
 authors = [
     { name = "aniketbhokare29", email = "aniketbhokare29@gmail.com" }
